@@ -85,7 +85,7 @@ jobs:
             fi
             local users
             users="$(gh api "repos/${REPO}/commits/$1/pulls" \
-              --jq '[.[] | select(.merged_at != null and .head.repo.full_name == .base.repo.full_name) | .user.id | tostring] | join(" ")')" || return 1
+              --jq '[.[] | select(.merged_at != null and .head.repo.full_name == .base.repo.full_name) | .user.id | tostring] | unique | join(" ")')" || return 1
             [ "$users" = "$RENOVATE_BOT_ID" ]
           }
           is_verified_renovate() {
