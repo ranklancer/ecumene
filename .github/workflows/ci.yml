@@ -37,30 +37,92 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
-      - name: Every commit authored + committed as PRODUCT_COMMIT_EMAIL
+      - name: Every commit authored + committed as PRODUCT_COMMIT_EMAIL (or the verified Renovate app)
         env:
           EXPECTED: ${{ vars.PRODUCT_COMMIT_EMAIL }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_USER_ID: ${{ github.event.pull_request.user.id }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          # Sole exception, approved by the maintainer 2026-12-06: commits made by the
+          # self-hosted Renovate app (sentinel-renovate[bot], user id below) through the
+          # GitHub API, inside a PR that the app itself opened from a branch of this repo.
+          # Such a commit passes only if GitHub reports it signature-verified, committed
+          # by web-flow, and attributed to that exact id. Everything else must use EXPECTED.
+          RENOVATE_BOT_ID: "300652303"
         run: |
           set -euo pipefail
           if [ -z "${EXPECTED:-}" ]; then
             echo "commit-identity: PRODUCT_COMMIT_EMAIL repo variable is not set - failing closed" >&2
             exit 1
           fi
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          zero=0000000000000000000000000000000000000000
+          if [ "$EVENT" = "pull_request" ]; then
+            range="${BASE_SHA}..${HEAD_SHA}"
+          elif [ -z "${BEFORE:-}" ] || [ "$BEFORE" = "$zero" ]; then
+            range="-1 ${AFTER}"
           else
-            range="${{ github.event.before }}..${{ github.sha }}"
+            range="${BEFORE}..${AFTER}"
           fi
-          bad=0
-          while read -r ae ce h; do
-            if [ "$ae" != "$EXPECTED" ] || [ "$ce" != "$EXPECTED" ]; then
-              echo "commit $h: author=$ae committer=$ce (expected $EXPECTED)" >&2
-              bad=1
+          renovate_email="${RENOVATE_BOT_ID}+sentinel-renovate[bot]@users.noreply.github.com"
+
+          # A Renovate commit is only eligible inside a PR the app opened from this repo.
+          renovate_pr_ok() {
+            # $1 = full sha
+            if [ "$EVENT" = "pull_request" ]; then
+              [ "${PR_USER_ID:-}" = "$RENOVATE_BOT_ID" ] && [ "${PR_HEAD_REPO:-}" = "$REPO" ]
+              return
             fi
-          done < <(git log --format='%ae %ce %h' "$range" 2>/dev/null || git log -1 --format='%ae %ce %h')
+            local users
+            users="$(gh api "repos/${REPO}/commits/$1/pulls" \
+              --jq '[.[] | select(.merged_at != null and .head.repo.full_name == .base.repo.full_name) | .user.id | tostring] | unique | join(" ")')" || return 1
+            [ "$users" = "$RENOVATE_BOT_ID" ]
+          }
+          is_verified_renovate() {
+            # $1 = full sha. Fails closed on any API error or missing field.
+            local out
+            out="$(gh api "repos/${REPO}/commits/$1" \
+              --jq '"\(.commit.verification.verified)|\(.commit.verification.reason)|\(.author.id // "none")|\(.committer.login // "none")"')" || return 1
+            [ "$out" = "true|valid|${RENOVATE_BOT_ID}|web-flow" ]
+          }
+
+          log="$(mktemp)"
+          # shellcheck disable=SC2086  # range is "-1 <sha>" or "<a>..<b>"
+          if ! git log -z --format='%H%x00%ae%x00%ce' $range > "$log"; then
+            echo "commit-identity: git log failed for range '$range' - failing closed" >&2
+            exit 1
+          fi
+          bad=0; n=0
+          while IFS= read -r -d '' h && IFS= read -r -d '' ae && IFS= read -r -d '' ce; do
+            h="${h#$'\n'}"
+            n=$((n+1))
+            if ! printf '%s' "$h" | grep -qE '^[0-9a-f]{40}$'; then
+              echo "commit-identity: unparseable log record - failing closed" >&2; bad=1; continue
+            fi
+            if [ -n "$ae" ] && [ "$ae" = "$EXPECTED" ] && [ "$ce" = "$EXPECTED" ]; then
+              continue
+            fi
+            if [ "$ae" = "$renovate_email" ] && [ "$ce" = "noreply@github.com" ] \
+               && renovate_pr_ok "$h" && is_verified_renovate "$h"; then
+              echo "commit ${h:0:12}: verified Renovate app commit - allowed"
+              continue
+            fi
+            echo "commit ${h:0:12}: author=<$ae> committer=<$ce> (expected $EXPECTED)" >&2
+            bad=1
+          done < "$log"
+          if [ "$n" -eq 0 ]; then
+            echo "commit-identity: no commits found in range '$range' - failing closed" >&2
+            exit 1
+          fi
           [ "$bad" -eq 0 ] || { echo "commit-identity: FAILED" >&2; exit 1; }
-          echo "commit-identity: OK"
+          echo "commit-identity: OK ($n commits)"
