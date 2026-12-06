@@ -41,26 +41,48 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
-      - name: Every commit authored + committed as PRODUCT_COMMIT_EMAIL
+      - name: Every commit authored + committed as PRODUCT_COMMIT_EMAIL (or the verified Renovate app)
         env:
           EXPECTED: ${{ vars.PRODUCT_COMMIT_EMAIL }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          # Sole exception, approved by the maintainer 2026-12-06: commits made by the
+          # self-hosted Renovate app (sentinel-renovate[bot], numeric id below) through
+          # the GitHub API. Such a commit passes only if GitHub itself reports it as
+          # signature-verified AND attributes it to that exact app id. Any other author,
+          # or a Renovate-looking commit pushed locally, still must use EXPECTED.
+          RENOVATE_BOT_ID: "300652303"
         run: |
           set -euo pipefail
           if [ -z "${EXPECTED:-}" ]; then
             echo "commit-identity: PRODUCT_COMMIT_EMAIL repo variable is not set - failing closed" >&2
             exit 1
           fi
+          renovate_email="${RENOVATE_BOT_ID}+sentinel-renovate[bot]@users.noreply.github.com"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
           else
             range="${{ github.event.before }}..${{ github.sha }}"
           fi
+          is_verified_renovate() {
+            # $1 = full sha. Fails closed on any API error or missing field.
+            local out
+            out="$(gh api "repos/${REPO}/commits/$1" \
+              --jq '"\(.commit.verification.verified) \(.commit.verification.reason) \(.author.id // "none")"' 2>/dev/null)" || return 1
+            [ "$out" = "true valid ${RENOVATE_BOT_ID}" ]
+          }
           bad=0
           while read -r ae ce h; do
-            if [ "$ae" != "$EXPECTED" ] || [ "$ce" != "$EXPECTED" ]; then
-              echo "commit $h: author=$ae committer=$ce (expected $EXPECTED)" >&2
-              bad=1
+            [ -z "${h:-}" ] && continue
+            if [ "$ae" = "$EXPECTED" ] && [ "$ce" = "$EXPECTED" ]; then
+              continue
             fi
-          done < <(git log --format='%ae %ce %h' "$range" 2>/dev/null || git log -1 --format='%ae %ce %h')
+            if [ "$ae" = "$renovate_email" ] && [ "$ce" = "noreply@github.com" ] && is_verified_renovate "$h"; then
+              echo "commit ${h:0:12}: verified Renovate app commit - allowed"
+              continue
+            fi
+            echo "commit ${h:0:12}: author=$ae committer=$ce (expected $EXPECTED)" >&2
+            bad=1
+          done < <(git log --format='%ae %ce %H' "$range" 2>/dev/null || git log -1 --format='%ae %ce %H')
           [ "$bad" -eq 0 ] || { echo "commit-identity: FAILED" >&2; exit 1; }
           echo "commit-identity: OK"
