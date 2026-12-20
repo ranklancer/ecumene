@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ranklancer/ecumene/internal/doctrine"
-	"github.com/ranklancer/ecumene/internal/observe"
+	"github.com/maethrillian-mysterium/ecumene/internal/doctrine"
+	"github.com/maethrillian-mysterium/ecumene/internal/observe"
 )
 
 func TestHarden_StaticControlsAndFailClosedObservation(t *testing.T) {

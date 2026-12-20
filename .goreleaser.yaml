@@ -20,9 +20,9 @@ builds:
       - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/ranklancer/ecumene/internal/version.Version={{.Version}}
-      - -X github.com/ranklancer/ecumene/internal/version.Commit={{.ShortCommit}}
-      - -X github.com/ranklancer/ecumene/internal/version.Date={{.Date}}
+      - -X github.com/maethrillian-mysterium/ecumene/internal/version.Version={{.Version}}
+      - -X github.com/maethrillian-mysterium/ecumene/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/maethrillian-mysterium/ecumene/internal/version.Date={{.Date}}
     goos: [linux, darwin]
     goarch: [amd64, arm64]
 

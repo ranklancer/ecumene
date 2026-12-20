@@ -10,8 +10,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/ranklancer/ecumene/internal/doctrine"
-	"github.com/ranklancer/ecumene/internal/observe"
+	"github.com/maethrillian-mysterium/ecumene/internal/doctrine"
+	"github.com/maethrillian-mysterium/ecumene/internal/observe"
 )
 
 // Compose is the minimal hardened compose model Ecumene emits.
