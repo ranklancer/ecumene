@@ -1,4 +1,4 @@
-module github.com/ranklancer/ecumene
+module github.com/maethrillian-mysterium/ecumene
 
 go 1.22
 

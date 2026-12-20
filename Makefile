@@ -9,9 +9,9 @@ VERSION       ?= $(shell git describe --tags --always --dirty 2>/dev/null || ech
 COMMIT        ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE          ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS       := -s -w \
-	-X github.com/ranklancer/ecumene/internal/version.Version=$(VERSION) \
-	-X github.com/ranklancer/ecumene/internal/version.Commit=$(COMMIT) \
-	-X github.com/ranklancer/ecumene/internal/version.Date=$(DATE)
+	-X github.com/maethrillian-mysterium/ecumene/internal/version.Version=$(VERSION) \
+	-X github.com/maethrillian-mysterium/ecumene/internal/version.Commit=$(COMMIT) \
+	-X github.com/maethrillian-mysterium/ecumene/internal/version.Date=$(DATE)
 
 .PHONY: all gate-full fmt vet build test cover lint gosec gitleaks pii smoke fuzz tools clean
 
