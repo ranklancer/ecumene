@@ -15,10 +15,10 @@ import (
 	"io"
 	"os"
 
-	"github.com/ranklancer/ecumene/internal/doctrine"
-	"github.com/ranklancer/ecumene/internal/emit"
-	"github.com/ranklancer/ecumene/internal/observe"
-	"github.com/ranklancer/ecumene/internal/version"
+	"github.com/maethrillian-mysterium/ecumene/internal/doctrine"
+	"github.com/maethrillian-mysterium/ecumene/internal/emit"
+	"github.com/maethrillian-mysterium/ecumene/internal/observe"
+	"github.com/maethrillian-mysterium/ecumene/internal/version"
 )
 
 const usage = `ecumene - observation-driven hardened-deployment generator (forge).

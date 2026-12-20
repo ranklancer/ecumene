@@ -1,7 +1,7 @@
 # Ecumene
 
 **Observation-driven hardened-deployment generator** — the *forge* in the suite:
-**forge (Ecumene) → verify ([bulwark](https://github.com/ranklancer/bulwark)) → act ([juridical](https://github.com/ranklancer/juridical))**.
+**forge (Ecumene) → verify ([bulwark](https://github.com/maethrillian-mysterium/bulwark)) → act ([juridical](https://github.com/maethrillian-mysterium/juridical))**.
 
 Ecumene runs a container image, watches what it actually needs, and tightens the
 deployment to the minimal working set — emitting a hardened Compose fragment plus
