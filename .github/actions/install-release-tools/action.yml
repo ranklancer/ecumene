@@ -1,0 +1,33 @@
+name: Install release tools
+description: >-
+  Installs GoReleaser and syft from the projects' own GitHub release tarballs,
+  verified against sha256 values pinned here (taken from each project's
+  published checksums file). The Actions policy here does not allow
+  goreleaser-action, so this replaces it.
+
+runs:
+  using: composite
+  steps:
+    - name: Download, verify and install GoReleaser and syft
+      shell: bash
+      env:
+        GORELEASER_VERSION: v2.20.6
+        GORELEASER_SHA256: 73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02
+        SYFT_VERSION: v1.57.2
+        SYFT_SHA256: ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
+      run: | # zizmor: ignore[github-env] writes only the fixed $RUNNER_TEMP/bin
+        set -euo pipefail
+        bindir="${RUNNER_TEMP}/bin"
+        dl="$(mktemp -d)"
+        mkdir -p "$bindir"
+        fetch() { # url sha256 file
+          curl --fail --silent --show-error --location --retry 3 -o "${dl}/$3" "$1"
+          printf '%s  %s\n' "$2" "${dl}/$3" | sha256sum -c -
+        }
+        fetch "https://github.com/goreleaser/goreleaser/releases/download/${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz" \
+          "$GORELEASER_SHA256" goreleaser.tar.gz
+        fetch "https://github.com/anchore/syft/releases/download/${SYFT_VERSION}/syft_${SYFT_VERSION#v}_linux_amd64.tar.gz" \
+          "$SYFT_SHA256" syft.tar.gz
+        tar -xzf "${dl}/goreleaser.tar.gz" -C "$bindir" goreleaser
+        tar -xzf "${dl}/syft.tar.gz" -C "$bindir" syft
+        echo "$bindir" >> "$GITHUB_PATH"

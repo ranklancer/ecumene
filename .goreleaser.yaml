@@ -1,7 +1,7 @@
 # GoReleaser config for Juridical.
 # Produces reproducible static binaries, a checksummed archive set, an SPDX
-# SBOM per artifact, and keyless cosign signatures. Provenance/SLSA attestation
-# is emitted by the release workflow's SLSA generator (see release.yml).
+# SBOM per artifact, and keyless cosign signatures. Build provenance
+# is attested by the release workflow (see release.yml).
 version: 2
 
 project_name: ecumene
@@ -39,22 +39,25 @@ sboms:
   - id: archive
     artifacts: archive
 
-# Keyless (OIDC) cosign signatures over the checksum file and artifacts.
+# Keyless (OIDC) cosign signature over the checksum file, as one Sigstore bundle
+# (cosign 3 requires --bundle). Verify with:
+#   cosign verify-blob --bundle checksums.txt.sigstore.json \
+#     --certificate-identity <release.yml URL at the tag> \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
 signs:
   - cmd: cosign
-    signature: "${artifact}.sig"
-    certificate: "${artifact}.pem"
+    signature: "${artifact}.sigstore.json"
     args:
       - sign-blob
       - "--yes"
-      - "--output-signature=${signature}"
-      - "--output-certificate=${certificate}"
+      - "--bundle=${signature}"
       - "${artifact}"
     artifacts: checksum
     output: true
 
 release:
   draft: true
+  replace_existing_draft: true
   prerelease: auto
 
 changelog:
