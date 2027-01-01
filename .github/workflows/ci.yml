@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Every commit authored + committed as PRODUCT_COMMIT_EMAIL (or the verified Renovate app)
+      - name: Every commit authored + committed as PRODUCT_COMMIT_EMAIL (or a verified exception)
         env:
           EXPECTED: ${{ vars.PRODUCT_COMMIT_EMAIL }}
           GH_TOKEN: ${{ github.token }}
@@ -54,12 +54,20 @@ jobs:
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
-          # Sole exception, approved by the maintainer 2026-12-06: commits made by the
+          # Two exceptions, both approved by the maintainer. Everything else must use
+          # EXPECTED.
+          #
+          # 1. Approved 2026-12-06, on pull requests and pushes: commits made by the
           # self-hosted Renovate app (sentinel-renovate[bot], user id below) through the
           # GitHub API, inside a PR that the app itself opened from a branch of this repo.
           # Such a commit passes only if GitHub reports it signature-verified, committed
-          # by web-flow, and attributed to that exact id. Everything else must use EXPECTED.
+          # by web-flow, and attributed to that exact id.
           RENOVATE_BOT_ID: "300652303"
+          # 2. Approved 2026-12-31, on pushes only: the merge commit GitHub itself writes
+          # when the maintainer (user id below) merges a pull request into main. GitHub is
+          # the committer of that commit, so it can never match EXPECTED. The commits being
+          # merged are still checked one by one.
+          MAINTAINER_ID: "43620530"
         run: |
           set -euo pipefail
           if [ -z "${EXPECTED:-}" ]; then
@@ -96,6 +104,21 @@ jobs:
             [ "$out" = "true|valid|${RENOVATE_BOT_ID}|web-flow" ]
           }
 
+          is_maintainer_merge() {
+            # $1 = full sha. Fails closed on any API error or missing field.
+            [ "$EVENT" = "push" ] || return 1
+            # Without a real "before" only the tip is checked, so the merged commits
+            # would go unexamined.
+            [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "$zero" ] || return 1
+            local out merged
+            out="$(gh api "repos/${REPO}/commits/$1" \
+              --jq '"\(.commit.verification.verified)|\(.commit.verification.reason)|\(.author.id // "none")|\(.committer.login // "none")|\(.parents | length)"')" || return 1
+            [ "$out" = "true|valid|${MAINTAINER_ID}|web-flow|2" ] || return 1
+            merged="$(gh api "repos/${REPO}/commits/$1/pulls" \
+              --jq '.[] | select(.merged_at != null and .head.sha != .merge_commit_sha and .base.ref == "main" and .base.repo.full_name == "'"${REPO}"'") | .merge_commit_sha')" || return 1
+            grep -qxF "$1" <<< "$merged"
+          }
+
           log="$(mktemp)"
           # shellcheck disable=SC2086  # range is "-1 <sha>" or "<a>..<b>"
           if ! git log -z --format='%H%x00%ae%x00%ce' $range > "$log"; then
@@ -115,6 +138,11 @@ jobs:
             if [ "$ae" = "$renovate_email" ] && [ "$ce" = "noreply@github.com" ] \
                && renovate_pr_ok "$h" && is_verified_renovate "$h"; then
               echo "commit ${h:0:12}: verified Renovate app commit - allowed"
+              continue
+            fi
+            if [ "$ae" = "$EXPECTED" ] && [ "$ce" = "noreply@github.com" ] \
+               && is_maintainer_merge "$h"; then
+              echo "commit ${h:0:12}: verified GitHub merge by the maintainer - allowed"
               continue
             fi
             echo "commit ${h:0:12}: author=<$ae> committer=<$ce> (expected $EXPECTED)" >&2

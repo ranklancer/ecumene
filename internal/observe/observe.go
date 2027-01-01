@@ -8,7 +8,7 @@ package observe
 import (
 	"context"
 
-	"github.com/ranklancer/ecumene/internal/sandbox"
+	"github.com/maethrillian-mysterium/ecumene/internal/sandbox"
 )
 
 // Result is what the tracer observed about a container's startup.
